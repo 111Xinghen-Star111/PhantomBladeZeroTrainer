@@ -1,0 +1,10 @@
+[ENABLE]
+{$lua}
+if syntaxcheck then return end
+return EnableHyperArmor()
+{$asm}
+[DISABLE]
+{$lua}
+if syntaxcheck then return end
+return DisableHyperArmor()
+{$asm}

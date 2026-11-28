@@ -1,0 +1,285 @@
+[ENABLE]
+aobscanmodule(PBZ_SCEF_Tick,PBZ.exe,48 89 5C 24 08 57 48 83 EC 30 48 8B 41 28 41 8B F8 0F 29 74 24 20 0F 28 F1 48 8B D9 48 85 C0 74 ?? 8B 40 08 0F BA E0 1E 72 ?? 41 83 F8 01)
+aobscanmodule(PBZ_SCEF_WorldLoad,PBZ.exe,48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? 80 3D ?? ?? ?? ?? 02 72 ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 33 C0 48 83 C4 20 5B C3)
+aobscanmodule(PBZ_SCEF_Convert,PBZ.exe,48 8D 4D EF E8 ?? ?? ?? ?? F3 0F 10 1D ?? ?? ?? ?? 45 33 C0 48 8B D0 48 8B CB E8 ?? ?? ?? ?? 48 8B 4D 0F 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 8B 4D EF 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 8D 4D EF E8 ?? ?? ?? ?? 0F 2E 3D ?? ?? ?? ??)
+assert(PBZ_SCEF_Tick,48 89 5C 24 08 57 48 83 EC 30 48 8B 41 28)
+alloc(PBZ_SCEF_Code,$3000)
+alloc(PBZ_SCEF_Original,$10)
+label(PBZ_SCEF_Pass)
+label(PBZ_SCEF_HaveSet)
+label(PBZ_SCEF_FindSet)
+label(PBZ_SCEF_CleanupName)
+label(PBZ_SCEF_CleanupDone)
+label(PBZ_SCEF_NoGrant)
+label(PBZ_SCEF_LocalTicks)
+label(PBZ_SCEF_Refills)
+label(PBZ_SCEF_Grants)
+label(PBZ_SCEF_LastCount)
+label(PBZ_SCEF_MaxCount)
+label(PBZ_SCEF_LastMeter)
+label(PBZ_SCEF_LastSet)
+label(PBZ_SCEF_LastASC)
+label(PBZ_SCEF_Thread)
+label(PBZ_SCEF_Busy)
+label(PBZ_SCEF_One)
+label(PBZ_SCEF_Limit)
+registersymbol(PBZ_SCEF_Tick)
+registersymbol(PBZ_SCEF_LocalTicks)
+registersymbol(PBZ_SCEF_Refills)
+registersymbol(PBZ_SCEF_Grants)
+registersymbol(PBZ_SCEF_LastCount)
+registersymbol(PBZ_SCEF_MaxCount)
+registersymbol(PBZ_SCEF_LastMeter)
+registersymbol(PBZ_SCEF_LastSet)
+registersymbol(PBZ_SCEF_LastASC)
+registersymbol(PBZ_SCEF_Thread)
+registersymbol(PBZ_SCEF_Code)
+registersymbol(PBZ_SCEF_Original)
+registersymbol(PBZ_SCEF_Busy)
+PBZ_SCEF_Original:
+  readmem(PBZ_SCEF_Tick,$0E)
+PBZ_SCEF_Code:
+  pushfq
+  push rax
+  push rcx
+  push rdx
+  push r8
+  push r9
+  push r10
+  push r11
+  push rbx
+  push rsi
+  push rdi
+  sub rsp,C0
+  movdqu [rsp+20],xmm0
+  movdqu [rsp+30],xmm1
+  movdqu [rsp+40],xmm2
+  movdqu [rsp+50],xmm3
+  movdqu [rsp+60],xmm4
+  movdqu [rsp+70],xmm5
+  mov r10,rcx
+  mov r11,PBZ_SCEF_WorldLoad
+  movsxd rax,dword ptr [r11+3]
+  lea rax,[r11+rax+7]
+  mov rax,[rax]
+  test rax,rax
+  je PBZ_SCEF_Pass
+  mov rax,[rax+228]
+  test rax,rax
+  je PBZ_SCEF_Pass
+  cmp dword ptr [rax+40],1
+  jl PBZ_SCEF_Pass
+  mov rax,[rax+38]
+  test rax,rax
+  je PBZ_SCEF_Pass
+  mov rax,[rax]
+  test rax,rax
+  je PBZ_SCEF_Pass
+  mov rax,[rax+30]
+  test rax,rax
+  je PBZ_SCEF_Pass
+  lea rdx,[rax+28]
+  cmp r10,rdx
+  jne PBZ_SCEF_Pass
+  cmp [r10+28],rax
+  jne PBZ_SCEF_Pass
+  mov edx,r9d
+  and edx,FF
+  mov [PBZ_SCEF_Thread],edx
+  cmp edx,1
+  ja PBZ_SCEF_Pass
+  inc qword ptr [PBZ_SCEF_LocalTicks]
+  cmp dword ptr [PBZ_SCEF_Busy],0
+  jne PBZ_SCEF_Pass
+  mov rdi,[rax+2F0]
+  test rdi,rdi
+  je PBZ_SCEF_Pass
+  mov rbx,[rdi+758]
+  test rbx,rbx
+  je PBZ_SCEF_Pass
+  cmp [rbx+20],rdi
+  jne PBZ_SCEF_Pass
+  mov rsi,[rdi+750]
+  test rsi,rsi
+  je PBZ_SCEF_Pass
+  cmp [rsi+20],rdi
+  jne PBZ_SCEF_Pass
+  mov r10,[rsi+1050]
+  test r10,r10
+  je PBZ_SCEF_Pass
+  mov r11d,[rsi+1058]
+  cmp r11d,1
+  jl PBZ_SCEF_Pass
+  cmp r11d,80
+  ja PBZ_SCEF_Pass
+PBZ_SCEF_FindSet:
+  cmp [r10],rbx
+  je PBZ_SCEF_HaveSet
+  add r10,8
+  dec r11d
+  jne PBZ_SCEF_FindSet
+  jmp PBZ_SCEF_Pass
+PBZ_SCEF_HaveSet:
+  mov [PBZ_SCEF_LastSet],rbx
+  mov [PBZ_SCEF_LastASC],rsi
+  movss xmm0,[rbx+8C4]
+  movss [PBZ_SCEF_LastCount],xmm0
+  movss [rsp+B8],xmm0
+  movss xmm1,[rbx+8D4]
+  movss [PBZ_SCEF_MaxCount],xmm1
+  xorps xmm2,xmm2
+  ucomiss xmm0,xmm2
+  jp PBZ_SCEF_Pass
+  jb PBZ_SCEF_Pass
+  ucomiss xmm1,xmm2
+  jp PBZ_SCEF_Pass
+  jbe PBZ_SCEF_Pass
+  ucomiss xmm1,[PBZ_SCEF_Limit]
+  ja PBZ_SCEF_Pass
+  ucomiss xmm0,xmm1
+  jae PBZ_SCEF_Pass
+  movss xmm0,[rbx+8A4]
+  movss [PBZ_SCEF_LastMeter],xmm0
+  movss xmm1,[rbx+8B4]
+  ucomiss xmm0,xmm0
+  jp PBZ_SCEF_Pass
+  ucomiss xmm1,xmm2
+  jp PBZ_SCEF_Pass
+  jbe PBZ_SCEF_Pass
+  ucomiss xmm1,[PBZ_SCEF_Limit]
+  ja PBZ_SCEF_Pass
+  mov dword ptr [PBZ_SCEF_Busy],1
+  lea rcx,[rsp+80]
+  mov r11,PBZ_SCEF_Convert+3F
+  movsxd rax,dword ptr [r11+1]
+  lea rax,[r11+rax+5]
+  call rax
+  mov rdx,rax
+  mov rcx,rsi
+  mov r8d,3
+  movss xmm3,[rbx+8B4]
+  addss xmm3,[PBZ_SCEF_One]
+  mov r11,PBZ_SCEF_Convert+1A
+  movsxd rax,dword ptr [r11+1]
+  lea rax,[r11+rax+5]
+  call rax
+  inc qword ptr [PBZ_SCEF_Refills]
+  movss xmm0,[rbx+8C4]
+  movss [PBZ_SCEF_LastCount],xmm0
+  ucomiss xmm0,[rsp+B8]
+  jbe PBZ_SCEF_NoGrant
+  jp PBZ_SCEF_NoGrant
+  inc qword ptr [PBZ_SCEF_Grants]
+PBZ_SCEF_NoGrant:
+  movss xmm0,[rbx+8A4]
+  movss [PBZ_SCEF_LastMeter],xmm0
+  mov rcx,[rsp+A0]
+  test rcx,rcx
+  je PBZ_SCEF_CleanupName
+  mov r11,PBZ_SCEF_Convert+28
+  movsxd rax,dword ptr [r11+1]
+  lea rax,[r11+rax+5]
+  call rax
+PBZ_SCEF_CleanupName:
+  mov rcx,[rsp+80]
+  test rcx,rcx
+  je PBZ_SCEF_CleanupDone
+  mov r11,PBZ_SCEF_Convert+28
+  movsxd rax,dword ptr [r11+1]
+  lea rax,[r11+rax+5]
+  call rax
+PBZ_SCEF_CleanupDone:
+  mov dword ptr [PBZ_SCEF_Busy],0
+PBZ_SCEF_Pass:
+  movdqu xmm0,[rsp+20]
+  movdqu xmm1,[rsp+30]
+  movdqu xmm2,[rsp+40]
+  movdqu xmm3,[rsp+50]
+  movdqu xmm4,[rsp+60]
+  movdqu xmm5,[rsp+70]
+  add rsp,C0
+  pop rdi
+  pop rsi
+  pop rbx
+  pop r11
+  pop r10
+  pop r9
+  pop r8
+  pop rdx
+  pop rcx
+  pop rax
+  popfq
+  readmem(PBZ_SCEF_Tick,$0E)
+  db FF 25 00 00 00 00
+  dq PBZ_SCEF_Tick+E
+align 10
+PBZ_SCEF_LocalTicks:
+  dq 0
+PBZ_SCEF_Refills:
+  dq 0
+PBZ_SCEF_Grants:
+  dq 0
+PBZ_SCEF_LastSet:
+  dq 0
+PBZ_SCEF_LastASC:
+  dq 0
+PBZ_SCEF_LastCount:
+  dd 0
+PBZ_SCEF_MaxCount:
+  dd 0
+PBZ_SCEF_LastMeter:
+  dd 0
+PBZ_SCEF_Thread:
+  dd FFFFFFFF
+PBZ_SCEF_Busy:
+  dd 0
+PBZ_SCEF_One:
+  dd (float)1
+PBZ_SCEF_Limit:
+  dd (float)1000000
+PBZ_SCEF_Tick:
+  db FF 25 00 00 00 00
+  dq PBZ_SCEF_Code
+[DISABLE]
+{$lua}
+if syntaxcheck then return end
+local hook=getAddressSafe('PBZ_SCEF_Tick')
+local code=getAddressSafe('PBZ_SCEF_Code')
+local original=getAddressSafe('PBZ_SCEF_Original')
+local busy=getAddressSafe('PBZ_SCEF_Busy')
+if not hook or hook==0 or not code or code==0 or not original or original==0 or not busy or busy==0 then
+  error('Full Essence restore symbols are missing. Keep the entry active and repair its symbols before retrying.')
+end
+local prefix=readBytes(hook,6,true)
+if not prefix or prefix[1]~=0xFF or prefix[2]~=0x25
+  or prefix[3]~=0 or prefix[4]~=0 or prefix[5]~=0 or prefix[6]~=0 or readQword(hook+6)~=code then
+  error('Full Essence hook ownership changed; refusing to overwrite another patch.')
+end
+local expected={0x48,0x89,0x5C,0x24,0x08,0x57,0x48,0x83,0xEC,0x30,0x48,0x8B,0x41,0x28}
+local bytes=readBytes(original,14,true)
+if not bytes or #bytes~=14 then error('Full Essence saved instruction buffer is unreadable; state retained.') end
+for i=1,14 do
+  if bytes[i]~=expected[i] then error('Full Essence saved instruction bytes do not match; state retained.') end
+end
+if busy<code or busy>=code+0x3000 then error('Full Essence busy flag is outside its code allocation.') end
+local inCall=readInteger(busy)
+if inCall==nil then error('Full Essence native-call state is unreadable; state retained.') end
+if inCall~=0 then error('A native Essence refill is in progress. Resume the game and retry disabling.') end
+return ('%X:\n  readmem(%X,$0E)\n'):format(hook,original)..[====[
+dealloc(PBZ_SCEF_Original)
+dealloc(PBZ_SCEF_Code)
+unregistersymbol(PBZ_SCEF_Tick)
+unregistersymbol(PBZ_SCEF_LocalTicks)
+unregistersymbol(PBZ_SCEF_Refills)
+unregistersymbol(PBZ_SCEF_Grants)
+unregistersymbol(PBZ_SCEF_LastCount)
+unregistersymbol(PBZ_SCEF_MaxCount)
+unregistersymbol(PBZ_SCEF_LastMeter)
+unregistersymbol(PBZ_SCEF_LastSet)
+unregistersymbol(PBZ_SCEF_LastASC)
+unregistersymbol(PBZ_SCEF_Thread)
+unregistersymbol(PBZ_SCEF_Busy)
+unregistersymbol(PBZ_SCEF_Original)
+unregistersymbol(PBZ_SCEF_Code)
+]====]
+{$asm}

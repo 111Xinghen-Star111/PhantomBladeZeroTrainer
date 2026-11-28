@@ -1,0 +1,11 @@
+[ENABLE]
+{$lua}
+if syntaxcheck then return end
+EnablePerfectGuardWindow()
+{$asm}
+[DISABLE]
+{$lua}
+if syntaxcheck then return end
+local s=assert(PBZ_PerfectGuardWindow,'格挡窗口恢复管理器缺失')
+s.stop()
+{$asm}

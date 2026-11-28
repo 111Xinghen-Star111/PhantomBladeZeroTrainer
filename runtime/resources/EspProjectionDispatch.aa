@@ -1,0 +1,109 @@
+
+  test dword [rbx+0x7C],0x80
+  je PBZ_ESP_Normal
+  cmp qword [rbx+0x88],0x12C
+  ja PBZ_UT_Reject
+  mov rax,[rbx+0x80]
+  test rax,rax
+  je PBZ_UT_Reject
+  cmp qword [rbx+0x90],1
+  je PBZ_ESP_Start
+  cmp qword [rbx+0x90],2
+  jne PBZ_UT_Reject
+PBZ_ESP_Start:
+  push r12
+  push r13
+  push r14
+  push r15
+  sub rsp,0x20
+  mov r12,[rbx+0x80]
+  mov r13,[rbx+0x88]
+  xor r14d,r14d
+  cmp qword [rbx+0x90],1
+  jne PBZ_ESP_Loop
+  mov rcx,[rbx+0xB0]
+  mov rdx,[rbx+0xB8]
+  lea r8,[rbx+0x100]
+  mov rax,[rbx+0x18]
+  mov [r8],rax
+  mov rax,[rcx]
+  call qword [rax+0x260]
+  xor esi,esi
+PBZ_ESP_CopyGeometry:
+  mov rax,[rbx+rsi+0x108]
+  mov [r12+rsi],rax
+  add esi,8
+  cmp esi,0x38
+  jb PBZ_ESP_CopyGeometry
+PBZ_ESP_Loop:
+  cmp r14,r13
+  jae PBZ_ESP_Done
+  imul r15,r14,0x30
+  lea r15,[r12+r15+0x40]
+  mov qword [r15+0x28],0
+  mov rax,[r15]
+  mov [rbx+0x100],rax
+  mov rax,[r15+8]
+  mov [rbx+0x108],rax
+  mov rax,[r15+0x10]
+  mov [rbx+0x110],rax
+  cmp qword [rbx+0x90],2
+  je PBZ_ESP_Screen
+  mov rcx,[rbx+0x20]
+  mov rdx,[rbx+0x60]
+  lea r8,[rbx+0x100]
+  mov rax,[rcx]
+  call qword [rax+0x260]
+  mov rax,[rbx+0x118]
+  cmp rax,[rbx+0x98]
+  jne PBZ_ESP_Next
+  mov rcx,[rbx+0x20]
+  mov rdx,[rbx+0xA0]
+  lea r8,[rbx+0x100]
+  mov rax,[rcx]
+  call qword [rax+0x260]
+  mov eax,[rbx+0x118]
+  cmp eax,[rbx+0xA8]
+  jne PBZ_ESP_Next
+  mov rax,[rbx+0x98]
+  mov [rbx+0x118],rax
+  mov rcx,[rbx+0x20]
+  mov rdx,[rbx+0x40]
+  lea r8,[rbx+0x100]
+  mov rax,[rcx]
+  call qword [rax+0x260]
+  mov rax,[rbx+0x120]
+  mov [r15+0x18],rax
+  mov rax,[rbx+0x128]
+  mov [r15+0x20],rax
+  mov qword [r15+0x28],1
+  jmp PBZ_ESP_Next
+PBZ_ESP_Screen:
+  mov qword [rbx+0x118],0
+  mov qword [rbx+0x120],0
+  mov word [rbx+0x128],0
+  mov rcx,[rbx+0x20]
+  mov rdx,[rbx+0x40]
+  lea r8,[rbx+0x100]
+  mov rax,[rcx]
+  call qword [rax+0x260]
+  cmp byte [rbx+0x129],0
+  je PBZ_ESP_Next
+  mov rax,[rbx+0x118]
+  mov [r15+0x18],rax
+  mov rax,[rbx+0x120]
+  mov [r15+0x20],rax
+  mov qword [r15+0x28],1
+PBZ_ESP_Next:
+  inc r14
+  jmp PBZ_ESP_Loop
+PBZ_ESP_Done:
+  add rsp,0x20
+  pop r15
+  pop r14
+  pop r13
+  pop r12
+  jmp PBZ_ESP_Finished
+PBZ_ESP_Normal:
+__ORIGINAL__
+PBZ_ESP_Finished:

@@ -1,0 +1,5 @@
+* text=auto
+runtime/** -text
+*.exe binary
+*.dll binary
+*.DLL binary

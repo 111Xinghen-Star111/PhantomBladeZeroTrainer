@@ -1,0 +1,502 @@
+[ENABLE]
+{$lua}
+local feature="damage"
+local patterns={DamageAdd="48 89 5C 24 10 F3 0F 11 54 24 18 57 48 83 EC 20 48 8B D9 48 8B FA 48 8B CA",Medicine="48 89 5C 24 18 55 57 41 56 48 81 EC F0 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 E0 02 00 00",InventoryOne="41 8B 80 ?? ?? ?? ?? B9 00 00 00 00 2B C6 48 8B D3 0F 48 C1 48 8D 8F 68 01 00 00 41 89 80 ?? ?? ?? ??",InventoryBatch="8B 81 ?? ?? ?? ?? 44 8B C7 2B C7 48 8B D3 41 0F 48 C4 89 81 ?? ?? ?? ?? 49 8D 8D 68 01 00 00",Modification="48 8B C4 4C 89 40 18 55 53 56 48 8D 68 B1 48 81 EC D0 00 00 00 0F 29 70 B8 49 8B D9 0F 29 78 A8 48 89 78 10 48 8B 3D ?? ?? ?? ?? 4C 89 60 E0 4C 8B E1 4C 89 68 D8 8B CF 4C 89 70 D0",world="48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? 80 3D ?? ?? ?? ?? 02 72 ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 33 C0 48 83 C4 20 5B C3",names="89 03 48 8B C3 89 7B 04 48 8B 5C 24 48 48 83 C4 30 5F C3 80 3D ?? ?? ?? ?? 00 74 09 48 8D 05 ?? ?? ?? ?? EB 13 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? C6 05 ?? ?? ?? ?? 01 0F 28 44 24 20"}
+local state={pid=getOpenedProcessID(),classCache={},nameCache={}}
+local function ptr(p) return type(p)=='number' and p>0x10000 and p<0x7FFFFFFFFFFF end
+local function q(p) return ptr(p) and readQword(p) or nil end
+local function finite(x) return type(x)=='number' and x==x and math.abs(x)<1e12 end
+local function vector(p)
+  if not ptr(p) then return end
+  local x,y,z=readDouble(p),readDouble(p+8),readDouble(p+16)
+  if finite(x) and finite(y) and finite(z) then return {x,y,z} end
+end
+local function array(p,limit)
+  local data,num,cap=q(p),readInteger(p+8),readInteger(p+12)
+  if not num or not cap or num>limit or cap<num or cap>1000000 then return end
+  if num>0 and not ptr(data) then return end
+  return data,num
+end
+local function exactString(p,n,wide)
+  local bytes=readBytes(p,n*(wide and 2 or 1),true)
+  if not bytes or #bytes~=n*(wide and 2 or 1) then return '' end
+  if not wide then return string.char(table.unpack(bytes)) end
+  local chars={};local i=1
+  while i<=#bytes do
+    local unit=bytes[i]+bytes[i+1]*256;i=i+2
+    if unit>=0xD800 and unit<=0xDBFF and i<#bytes then
+      local low=bytes[i]+bytes[i+1]*256
+      if low>=0xDC00 and low<=0xDFFF then unit=0x10000+(unit-0xD800)*1024+low-0xDC00;i=i+2
+      else unit=0xFFFD end
+    elseif unit>=0xD800 and unit<=0xDFFF then unit=0xFFFD end
+    if unit==0 then break end
+    chars[#chars+1]=utf8.char(unit)
+  end
+  return table.concat(chars)
+end
+local function fname(p)
+  local id=readInteger(p)
+  if not id then return '' end
+  local text=state.nameCache[id]
+  if not text then
+    local block=id>>16
+    if block>8191 then return '' end
+    local b=q(state.namePool+0x10+block*8)
+    if not ptr(b) then return '' end
+    local entry=b+(id&0xFFFF)*2
+    local h=readSmallInteger(entry)
+    if not h then return '' end
+    local n=h>>6
+    if n<1 or n>1023 then return '' end
+    text=exactString(entry+2,n,(h&1)~=0)
+    if not text then return '' end
+    state.nameCache[id]=text
+  end
+  local number=readInteger(p+4)
+  if number and number>0 then text=text..'_'..tostring(number-1) end
+  return text
+end
+local function fstring(p)
+  local data,n=array(p,1024)
+  if not data or n<2 then return '' end
+  return exactString(data,n-1,true)
+end
+local function meta(cl)
+  if not ptr(cl) then return end
+  local nameId=q(cl+0x18)
+  local super=q(cl+0x40)
+  if not nameId or super==nil then return end
+  local old=state.classCache[cl]
+  if old and old.nameId==nameId and old.super==super then return old end
+  local m={nameId=nameId,super=super,name=fname(cl+0x18)}
+  state.classCache[cl]=m
+  return m
+end
+local function properties(cl)
+  local m=meta(cl);if not m then return {} end
+  if m.fields then return m.fields end
+  local fields={};local f=q(cl+0x50);local seen={}
+  for i=1,512 do
+    if not ptr(f) or seen[f] then break end
+    seen[f]=true
+    local off,size=readInteger(f+0x44),readInteger(f+0x34)
+    if off and off<0x100000 and size and size<0x100000 then
+      fields[fname(f+0x20)]={address=f,offset=off,size=size,type=q(f+0x70),
+        byte=readBytes(f+0x71,1),mask=readBytes(f+0x72,1)}
+    end
+    f=q(f+0x10)
+  end
+  m.fields=fields;return fields
+end
+local function field(cl,name,required)
+  local seen={}
+  for i=1,32 do
+    if not ptr(cl) or seen[cl] then break end
+    seen[cl]=true
+    local p=properties(cl)[name];if p then return p end
+    local m=meta(cl);cl=m and m.super
+  end
+  if required then error('Missing reflected field: '..name) end
+end
+local function offset(cl,name) return field(cl,name,true).offset end
+local function classOf(a) return q(a+0x10) end
+local function nativeFunction(cl,name)
+  local visited={}
+  for i=1,32 do
+    if not ptr(cl) or visited[cl] then break end
+    visited[cl]=true
+    local f=q(cl+0x48);local seen={}
+    for j=1,1024 do
+      if not ptr(f) or seen[f] then break end
+      seen[f]=true
+      if fname(f+0x18)==name then return q(f+0x128) end
+      f=q(f+0x28)
+    end
+    local m=meta(cl);cl=m and m.super
+  end
+end
+local function flag(a,f)
+  if not f or not f.byte or not f.mask then return false end
+  local b=readBytes(a+f.offset+f.byte,1)
+  return b and (b&f.mask)~=0
+end
+local function uniqueScan(pattern)
+  local scan=createMemScan();local found=createFoundList(scan)
+  local ok,result=pcall(function()
+    local base=getAddress('PBZ.exe')
+    scan.firstScan(soExactValue,vtByteArray,rtRounded,pattern,'',base,base+getModuleSize('PBZ.exe')-1,
+      '+X',fsmNotAligned,'1',true,false,false,false)
+    scan.waitTillDone();found.initialize()
+    if found.Count~=1 then error('ESP signature expected 1 match; found '..found.Count) end
+    return getAddress(found.Address[0])
+  end)
+  found.destroy();scan.destroy()
+  if not ok then error(result) end
+  return result
+end
+local worldRef=uniqueScan(patterns.world)
+local worldSlot=worldRef+7+readInteger(worldRef+3,true)
+local namesRef=uniqueScan(patterns.names)+0x1C
+state.namePool=namesRef+7+readInteger(namesRef+3,true)
+local world=q(worldSlot);assert(ptr(world),'Load a save first')
+local giOffset=offset(classOf(world),'OwningGameInstance')
+local gi=q(world+giOffset);assert(ptr(gi),'Local game instance unavailable')
+local playersOffset=offset(classOf(gi),'LocalPlayers')
+local players,num=array(gi+playersOffset,8);assert(players and num>0,'Local player unavailable')
+local lp=q(players);assert(ptr(lp),'Local player unavailable')
+local controllerOffset=offset(classOf(lp),'PlayerController')
+local pc=q(lp+controllerOffset);assert(ptr(pc),'Local controller unavailable')
+local pawnOffset=offset(classOf(pc),'Pawn');local pawn=q(pc+pawnOffset)
+assert(ptr(pawn),'Local pawn unavailable')
+local function baseClass(cl,name)
+  local seen={}
+  for i=1,32 do
+    if not ptr(cl) or seen[cl] then return end;seen[cl]=true
+    if fname(cl+0x18)==name then return cl end
+    cl=q(cl+0x40)
+  end
+end
+local pawnClass=baseClass(classOf(pawn),'PBZCharacter');assert(pawnClass,'Unsupported local pawn')
+local cfg={pid=state.pid,worldSlot=worldSlot,gi=giOffset,players=playersOffset,controller=controllerOffset,
+  pawn=pawnOffset,asc=offset(classOf(pawn),'AbilitySystemComponent'),pawnClass=pawnClass}
+if feature=='consumables' then
+  cfg.Medicine=uniqueScan(patterns.Medicine);cfg.InventoryOne=uniqueScan(patterns.InventoryOne)
+  cfg.InventoryBatch=uniqueScan(patterns.InventoryBatch)
+  local data=q(world+0x9E0);local count=readInteger(world+0x9E8)
+  assert(ptr(data) and count and count>0 and count<2048,'Unsupported world subsystem map')
+  local bp
+  for i=0,count-1 do
+    local a=q(data+i*24+8)
+    local cl=ptr(a) and classOf(a)
+    if ptr(cl) and fname(cl+0x18)=='PBZBackPackSubsystem' and q(a+0x20)==world then bp=a;break end
+  end
+  assert(bp,'Local world backpack unavailable');cfg.backpackClass=classOf(bp)
+  local inventory=field(cfg.backpackClass,'Inventories',true)
+  local value=q(inventory.address+0x78)
+  local infoClass=ptr(value) and q(value+0x70)
+  assert(ptr(infoClass) and fname(infoClass+0x18)=='PBZInventoryInfo','Inventory map ABI changed')
+  cfg.infoClass=infoClass
+  local amount=field(infoClass,'CurrentAmount',true)
+  assert(amount.size==4 and readInteger(cfg.InventoryOne+3)==amount.offset
+    and readInteger(cfg.InventoryBatch+2)==amount.offset,'Inventory decrement no longer matches reflected amount')
+  local itemData=field(infoClass,'ItemDataStruct',true)
+  local itemType=field(itemData.type,'ItemType',true)
+  local detail=field(itemData.type,'ItemDetailType',true)
+  local itemGA=field(itemData.type,'ItemGA',true)
+  local function enumValue(prop,wanted)
+    local en=q(prop.address+0x78)
+    assert(ptr(en),'Missing inventory enum')
+    local names=q(en+0x40);local values=q(en+0x48);local n=readInteger(en+0x50)
+    assert(ptr(names) and ptr(values) and n and n>0 and n<256,'Unsupported UE5.7 enum storage')
+    names=names&(~1);values=values&(~1)
+    for i=0,n-1 do if fname(names+i*8)==wanted then return q(values+i*8) end end
+    error('Missing enum value '..wanted)
+  end
+  cfg.itemValue=enumValue(itemType,'EItemTypes::Item')
+  cfg.noneValue=enumValue(detail,'EItemDetailType::None');cfg.cookingValue=enumValue(detail,'EItemDetailType::Cooking')
+  cfg.itemType=itemData.offset+itemType.offset;cfg.detail=itemData.offset+detail.offset
+  cfg.itemGAPath=itemData.offset+itemGA.offset+8
+else
+  cfg.DamageAdd=uniqueScan(patterns.DamageAdd)
+  local method=uniqueScan(patterns.Modification)
+  local ac=q(pawn+offset(classOf(pawn),'Attribute Component'))
+  local calculator=ptr(ac) and q(ac+offset(classOf(ac),'DefaultDamageCalculator'))
+  assert(ptr(calculator) and q(q(calculator)+0x2B8)==method,'Unsupported local damage calculator')
+  local b=readBytes(method,0x1100,true);assert(b and #b==0x1100,'Damage method unreadable')
+  assert(b[4]==0x4C and b[5]==0x89 and b[6]==0x40 and b[11]==0x48 and b[12]==0x8D and b[13]==0x68,'Damage frame layout changed')
+  local frame=b[14];if frame>=128 then frame=frame-256 end
+  cfg.targetASC=b[7]-frame
+  cfg.targetMap=0x30-frame
+  local moves={0x0F,0x28,0xD6,0x48,0x8B,0xD0,0x48,0x8B,0xCE}
+  local getter;local calls={}
+  for i=1,#b-20 do
+    if b[i]==0xE8 and b[i+14]==0xE8 then
+      local match=true;for k=1,9 do if b[i+4+k]~=moves[k] then match=false;break end end
+      if match then
+        local a=method+i-1
+        local target=a+5+readInteger(a+1,true)
+        local add=a+19+readInteger(a+15,true)
+        if add==cfg.DamageAdd then
+          if not getter then getter=target end
+          if target==getter then calls[#calls+1]=a+19 end
+        end
+      end
+    end
+  end
+  assert(getter and #calls>0 and #calls<=32,'Health modification calls unavailable')
+  local healthName=false
+  local g=readBytes(getter,0xA0,true)
+  for i=1,#g-7 do
+    if g[i]==0x4C and g[i+1]==0x8D and g[i+2]==5 then
+      local a=getter+i-1;local text=a+7+readInteger(a+3,true)
+      if exactString(text,6,true)=='Health' then healthName=true;break end
+    end
+  end
+  assert(healthName,'First damage attribute is not verified Health')
+  cfg.healthCalls=calls
+end
+cfg.originals={}
+local hooks=feature=='consumables' and {{'Medicine',16},{'InventoryOne',14},{'InventoryBatch',14}} or {{'DamageAdd',16}}
+for _,h in ipairs(hooks) do
+  local bytes=readBytes(cfg[h[1]],h[2],true);assert(bytes and #bytes==h[2],'Original instructions unavailable')
+  local fingerprint=2166136261
+  for _,b in ipairs(bytes) do fingerprint=((fingerprint~b)*16777619)&0xFFFFFFFF end
+  cfg[h[1]..'Hash']=fingerprint;cfg.originals[h[1]]=bytes
+end
+local definitions={}
+local function define(k,v) definitions[#definitions+1]=('define(PBZ_DM_%s,%X)'):format(k,v) end
+define('PID',cfg.pid)
+define('WorldSlot',cfg.worldSlot)
+define('DamageAddHash',cfg.DamageAddHash)
+define('DamageAdd',cfg.DamageAdd)
+define('GI',cfg.gi)
+define('Players',cfg.players)
+define('Controller',cfg.controller)
+define('Pawn',cfg.pawn)
+define('ASC',cfg.asc)
+define('PawnClass',cfg.pawnClass)
+define('TargetASC',cfg.targetASC)
+define('TargetMap',cfg.targetMap)
+define('HealthCount',#cfg.healthCalls)
+local health={}
+for _,a in ipairs(cfg.healthCalls) do health[#health+1]=('  dq %X'):format(a) end
+local native=[====[alloc(PBZ_DM_Code,$3000)
+label(PBZ_DM_CallLoop)
+label(PBZ_DM_Health)
+label(PBZ_DM_Enemy)
+label(PBZ_DM_SourceClass)
+label(PBZ_DM_EnemyFactor)
+label(PBZ_DM_Scale)
+label(PBZ_DM_Scaled)
+label(PBZ_DM_Pass)
+label(PBZ_DM_OriginalDamageAdd)
+label(PBZ_DM_Config)
+label(PBZ_DM_FromPlayer)
+label(PBZ_DM_FromEnemy)
+label(PBZ_DM_PawnClassValue)
+label(PBZ_DM_HealthCalls)
+registersymbol(PBZ_DM_Code)
+registersymbol(PBZ_DM_Config)
+registersymbol(PBZ_DM_DamageAdd)
+registersymbol(PBZ_DM_OriginalDamageAdd)
+registersymbol(PBZ_DM_FromPlayer)
+registersymbol(PBZ_DM_FromEnemy)
+PBZ_DM_Code:
+  pushfq
+  push rax
+  push r10
+  push r11
+  mov r11,[rsp+20]
+  lea rax,[PBZ_DM_HealthCalls]
+  mov r10d,PBZ_DM_HealthCount
+PBZ_DM_CallLoop:
+  cmp [rax],r11
+  je PBZ_DM_Health
+  add rax,8
+  dec r10d
+  jne PBZ_DM_CallLoop
+  jmp PBZ_DM_Pass
+PBZ_DM_Health:
+  cmp rcx,[rbp+PBZ_DM_TargetMap]
+  jne PBZ_DM_Pass
+  mov r11,PBZ_DM_WorldSlot
+  mov rax,[r11]
+  test rax,rax
+  je PBZ_DM_Pass
+  mov rax,[rax+PBZ_DM_GI]
+  test rax,rax
+  je PBZ_DM_Pass
+  cmp dword ptr [rax+PBZ_DM_Players+8],1
+  jl PBZ_DM_Pass
+  mov rax,[rax+PBZ_DM_Players]
+  test rax,rax
+  je PBZ_DM_Pass
+  mov rax,[rax]
+  test rax,rax
+  je PBZ_DM_Pass
+  mov rax,[rax+PBZ_DM_Controller]
+  test rax,rax
+  je PBZ_DM_Pass
+  mov r11,[rax+PBZ_DM_Pawn]
+  test r11,r11
+  je PBZ_DM_Pass
+  mov rax,[r11+PBZ_DM_ASC]
+  test rax,rax
+  je PBZ_DM_Pass
+  cmp [rax+20],r11
+  jne PBZ_DM_Pass
+  cmp r13,rax
+  jne PBZ_DM_Enemy
+  cmp [rbp+PBZ_DM_TargetASC],rax
+  je PBZ_DM_Pass
+  lea r11,[PBZ_DM_FromPlayer]
+  jmp PBZ_DM_Scale
+PBZ_DM_Enemy:
+  cmp [rbp+PBZ_DM_TargetASC],rax
+  jne PBZ_DM_Pass
+  test r13,r13
+  je PBZ_DM_Pass
+  mov r10,[r13+20]
+  test r10,r10
+  je PBZ_DM_Pass
+  mov r10,[r10+10]
+  mov r11d,20
+PBZ_DM_SourceClass:
+  test r10,r10
+  je PBZ_DM_Pass
+  cmp r10,[PBZ_DM_PawnClassValue]
+  je PBZ_DM_EnemyFactor
+  mov r10,[r10+40]
+  dec r11d
+  jne PBZ_DM_SourceClass
+  jmp PBZ_DM_Pass
+PBZ_DM_EnemyFactor:
+  lea r11,[PBZ_DM_FromEnemy]
+PBZ_DM_Scale:
+  mov eax,[r11]
+  test eax,80000000
+  jne PBZ_DM_Pass
+  cmp eax,7F800000
+  jae PBZ_DM_Pass
+  cmp eax,3F800000
+  je PBZ_DM_Pass
+  movd r10d,xmm2
+  test r10d,80000000
+  je PBZ_DM_Pass
+  and r10d,7FFFFFFF
+  cmp r10d,7F800000
+  jae PBZ_DM_Pass
+  sub rsp,10
+  movdqu [rsp],xmm2
+  mulss xmm2,[r11]
+  movd eax,xmm2
+  and eax,7FFFFFFF
+  cmp eax,7F800000
+  jb PBZ_DM_Scaled
+  movdqu xmm2,[rsp]
+PBZ_DM_Scaled:
+  add rsp,10
+PBZ_DM_Pass:
+  pop r11
+  pop r10
+  pop rax
+  popfq
+  readmem(PBZ_DM_DamageAdd,$10)
+  db FF 25 00 00 00 00
+  dq PBZ_DM_DamageAdd+10
+align 10
+PBZ_DM_OriginalDamageAdd:
+  readmem(PBZ_DM_DamageAdd,$10)
+align 8
+PBZ_DM_Config:
+  dq 50425A44414D3031
+  dd PBZ_DM_PID
+  dd 0
+  dd PBZ_DM_DamageAddHash
+PBZ_DM_FromPlayer:
+  dd (float)1.0
+PBZ_DM_FromEnemy:
+  dd (float)1.0
+PBZ_DM_PawnClassValue:
+  dq PBZ_DM_PawnClass
+PBZ_DM_HealthCalls:
+  PBZ_HEALTH_CALLS_PLACEHOLDER
+PBZ_DM_DamageAdd:
+  db FF 25 00 00 00 00
+  dq PBZ_DM_Code
+  db 90 90
+]====]
+native=native:gsub('PBZ_HEALTH_CALLS_PLACEHOLDER',function() return table.concat(health,'\n') end)
+local checks={}
+for name,bytes in pairs(cfg.originals) do local text={}
+for _,b in ipairs(bytes) do text[#text+1]=('%02X'):format(b) end
+checks[#checks+1]=('assert(PBZ_DM_%s,%s)'):format(name,table.concat(text,' ')) end
+local assembly=table.concat(definitions,'\n')..'\n'..table.concat(checks,'\n')..'\n'..native
+if syntaxcheck then return assembly end
+local MARKER='PBZ_DAMAGE_MULTIPLIER_V1'
+local prior=rawget(_G,'PBZ_DamageMultiplier')
+if prior then
+  if prior.pid==getOpenedProcessID() then
+    local owner=prior.owner and getAddressList().getMemoryRecordByID(prior.owner)
+    if (getAddressSafe('PBZ_DM_Code') or 0)~=0 or (owner and owner.Active) then error('Disable the existing Damage Multiplier entry first') end
+  end
+  prior.cleanup()
+end
+local ui={pid=getOpenedProcessID(),createdAt=getTickCount(),records={},status='Waiting for allocation'}
+local parent
+local list=getAddressList()
+for i=0,list.Count-1 do local r=list.getMemoryRecord(i)
+  if (r.Script or ''):find(MARKER,1,true) then assert(not parent,'Multiple Damage Multiplier entries');parent=r end
+end
+assert(parent,'Damage Multiplier table entry not found')
+ui.owner=parent.ID
+function ui.cleanup()
+  if ui.timer then ui.timer.Enabled=false;ui.timer.destroy();ui.timer=nil end
+  for _,record in ipairs(ui.records) do
+    local r=list.getMemoryRecordByID(record.id)
+    if r and (not r.Parent or r.Parent.ID==ui.owner) and r.Address==record.address then r.destroy() end
+  end
+  ui.records={}
+  if rawget(_G,'PBZ_DamageMultiplier')==ui then _G.PBZ_DamageMultiplier=nil end
+end
+ui.timer=createTimer(nil,false);ui.timer.Interval=100
+ui.timer.OnTimer=function()
+  local ok,why=pcall(function()
+    if getOpenedProcessID()~=ui.pid then ui.cleanup();return end
+    local code=getAddressSafe('PBZ_DM_Code');local hook=getAddressSafe('PBZ_DM_DamageAdd')
+    if not code or code==0 or not hook or hook==0 then
+      if ui.ready or getTickCount()-ui.createdAt>5000 then ui.cleanup() end
+      return
+    end
+    if readBytes(hook,1)~=0xFF or readQword(hook+6)~=code then
+      if ui.ready then ui.cleanup() end;return
+    end
+    if not ui.ready then
+      for _,spec in ipairs({{'From Player','PBZ_DM_FromPlayer'},{'From Enemy','PBZ_DM_FromEnemy'}}) do
+        local r=list.createMemoryRecord();r.Description=spec[1];r.VariableType=vtSingle;r.Address=spec[2]
+        ui.records[#ui.records+1]={id=r.ID,address=spec[2]};r.appendToEntry(parent)
+      end
+      parent.Collapsed=false;ui.ready=true;ui.status='Ready'
+    end
+  end)
+  if not ok then ui.lastError=tostring(why);ui.status='UI error';ui.cleanup() end
+end
+_G.PBZ_DamageMultiplier=ui;ui.timer.Enabled=true
+return assembly
+{$asm}
+[DISABLE]
+{$lua}
+if syntaxcheck then return end
+local prefix="PBZ_DM"
+local code=getAddressSafe(prefix..'_Code');local config=getAddressSafe(prefix..'_Config')
+if not code or code==0 or not config or config<code or config+32>=code+0x3000 then error('Missing owned restore allocation') end
+if readQword(config)~=0x50425a44414d3031 or readInteger(config+8)~=getOpenedProcessID() then error('Restore process/version mismatch') end
+local sections={{name="DamageAdd",size=16,hashOffset=16,destination="PBZ_DM_Code",expected={72,137,92,36,16,243,15,17,84,36,24,87,72,131,236,32}}}
+local restore={}
+for _,s in ipairs(sections) do
+ local hook=getAddressSafe(prefix..'_'..s.name);local original=getAddressSafe(prefix..'_Original'..s.name)
+ local destination=getAddressSafe(s.destination)
+ if not hook or not original or original<code or original+s.size>=code+0x3000 or not destination
+  or destination<code or destination>=code+0x3000 then error('Restore symbols incomplete') end
+ local b=readBytes(hook,s.size,true)
+ if not b or #b~=s.size or b[1]~=0xFF or b[2]~=0x25 or b[3]~=0 or b[4]~=0 or b[5]~=0 or b[6]~=0
+  or readQword(hook+6)~=destination then error('Hook ownership changed; refusing restoration') end
+ for i=15,s.size do if b[i]~=0x90 then error('Explicit padding changed') end end
+ b=readBytes(original,s.size,true)
+ if not b or #b~=s.size then error('Original bytes unreadable') end
+ for i=1,s.size do if s.expected[i]>=0 and b[i]~=s.expected[i] then error('Saved instructions mismatch') end end
+ local fingerprint=2166136261
+ for _,byte in ipairs(b) do fingerprint=((fingerprint~byte)*16777619)&0xFFFFFFFF end
+ if fingerprint~=readInteger(config+s.hashOffset) then error('Original instruction fingerprint mismatch') end
+ restore[#restore+1]=('%X:\n  readmem(%X,$%X)\n'):format(hook,original,s.size)
+end
+return table.concat(restore,'\n')..[====[
+unregistersymbol(PBZ_DM_Code)
+unregistersymbol(PBZ_DM_Config)
+unregistersymbol(PBZ_DM_DamageAdd)
+unregistersymbol(PBZ_DM_OriginalDamageAdd)
+unregistersymbol(PBZ_DM_FromPlayer)
+unregistersymbol(PBZ_DM_FromEnemy)
+dealloc(PBZ_DM_Code)
+]====]
+{$asm}

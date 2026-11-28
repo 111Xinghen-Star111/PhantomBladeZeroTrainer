@@ -1,0 +1,10 @@
+[ENABLE]
+{$lua}
+if syntaxcheck then return end
+return StartAccessorySelection()
+{$asm}
+[DISABLE]
+{$lua}
+if syntaxcheck then return end
+return assert(PBZ_AccessorySelection,'饰品恢复管理器缺失').stop()
+{$asm}

@@ -1,0 +1,155 @@
+  test dword [rbx+0x7C],0x40
+  je PBZ_AC_Normal
+  mov rsi,[rbx+0x20]
+  mov rax,[rbx+0x10]
+  cmp [rsi+0x20],rax
+  jne PBZ_UT_Reject
+  mov rax,[rbx+0x60]
+  cmp [rdi+PAWN_OFFSET],rax
+  jne PBZ_UT_Reject
+  mov rax,[rbx+0x90]
+  cmp rax,1
+  je PBZ_AC_CheckEquipped
+  cmp rax,2
+  jne PBZ_UT_Reject
+PBZ_AC_CheckEquipped:
+  mov ecx,[rsi+0x568]
+  cmp ecx,6
+  ja PBZ_UT_Reject
+  mov rdx,[rsi+0x560]
+  test ecx,ecx
+  je PBZ_AC_Find
+  test rdx,rdx
+  je PBZ_UT_Reject
+  mov r8,[rbx+0x88]
+PBZ_AC_EquippedLoop:
+  dec ecx
+  cmp [rdx+rcx*8],r8
+  je PBZ_AC_NativeEquipped
+  test ecx,ecx
+  jne PBZ_AC_EquippedLoop
+PBZ_AC_Find:
+  cmp dword [rsi+0x9B0],0x1000
+  ja PBZ_UT_Reject
+  lea rcx,[rsi+0x9A8]
+  mov rdx,[rbx+0x88]
+  mov rax,PBZ_AC_FindEffects
+  call rax
+  cmp qword [rbx+0x90],2
+  je PBZ_AC_Remove
+  test rax,rax
+  jne PBZ_AC_Present
+  cmp dword [rsi+0x578],0x1000
+  ja PBZ_UT_Reject
+  lea rcx,[rsi+0x570]
+  mov rdx,[rbx+0x88]
+  mov rax,PBZ_AC_FindOwned
+  call rax
+  test rax,rax
+  je PBZ_UT_Reject
+  mov rax,[rax+8]
+  cmp rax,[rbx+0xA0]
+  jne PBZ_UT_Reject
+  test rax,rax
+  je PBZ_UT_Reject
+  mov ecx,[rbx+0xB8]
+  call PBZ_UT_ValidateObject
+  test al,al
+  je PBZ_UT_Reject
+  mov rax,[rbx+0xA0]
+  mov rcx,[rbx+0xA8]
+  cmp [rax+0x10],rcx
+  jne PBZ_UT_Reject
+  mov rcx,[rbx+0xB0]
+  cmp [rax+0x18],rcx
+  jne PBZ_UT_Reject
+  mov ecx,[rbx+0xB8]
+  cmp [rax+0xC],ecx
+  jne PBZ_UT_Reject
+  mov rcx,rsi
+  mov rdx,[rbx+0x88]
+  mov rax,PBZ_AC_Apply
+  call rax
+  lea rcx,[rsi+0x9A8]
+  mov rdx,[rbx+0x88]
+  mov rax,PBZ_AC_FindEffects
+  call rax
+  test rax,rax
+  je PBZ_AC_ApplyFailed
+  mov ecx,[rax+8]
+  test ecx,ecx
+  jle PBZ_AC_Rollback
+  cmp ecx,32
+  ja PBZ_AC_Rollback
+  cmp ecx,[rax+0xC]
+  ja PBZ_AC_Rollback
+  mov rdx,[rax]
+  test rdx,rdx
+  je PBZ_AC_Rollback
+  mov [rbx+0x98],rcx
+  xor r8d,r8d
+PBZ_AC_Copy:
+  mov r9,[rdx+r8*8]
+  mov [rbx+r8*8+0xC0],r9
+  inc r8d
+  cmp r8d,ecx
+  jb PBZ_AC_Copy
+  mov qword [rbx+0x80],1
+  jmp PBZ_AC_Finished
+PBZ_AC_Rollback:
+  mov rcx,rsi
+  mov rdx,[rbx+0x88]
+  mov rax,PBZ_AC_RemoveNative
+  call rax
+PBZ_AC_ApplyFailed:
+  mov qword [rbx+0x80],6
+  jmp PBZ_AC_Finished
+PBZ_AC_Remove:
+  test rax,rax
+  je PBZ_AC_Absent
+  mov ecx,[rax+8]
+  cmp ecx,32
+  ja PBZ_AC_Conflict
+  cmp ecx,[rax+0xC]
+  ja PBZ_AC_Conflict
+  cmp rcx,[rbx+0x98]
+  jne PBZ_AC_Conflict
+  mov rdx,[rax]
+  test ecx,ecx
+  je PBZ_AC_RemoveNow
+  test rdx,rdx
+  je PBZ_AC_Conflict
+  xor r8d,r8d
+PBZ_AC_Compare:
+  mov r9,[rdx+r8*8]
+  cmp r9,[rbx+r8*8+0xC0]
+  jne PBZ_AC_Conflict
+  inc r8d
+  cmp r8d,ecx
+  jb PBZ_AC_Compare
+PBZ_AC_RemoveNow:
+  mov rcx,rsi
+  mov rdx,[rbx+0x88]
+  mov rax,PBZ_AC_RemoveNative
+  call rax
+  lea rcx,[rsi+0x9A8]
+  mov rdx,[rbx+0x88]
+  mov rax,PBZ_AC_FindEffects
+  call rax
+  test rax,rax
+  jne PBZ_AC_Conflict
+PBZ_AC_Absent:
+  mov qword [rbx+0x80],4
+  jmp PBZ_AC_Finished
+PBZ_AC_NativeEquipped:
+  mov qword [rbx+0x80],2
+  jmp PBZ_AC_Finished
+PBZ_AC_Present:
+  mov qword [rbx+0x80],3
+  jmp PBZ_AC_Finished
+PBZ_AC_Conflict:
+  mov qword [rbx+0x80],5
+  jmp PBZ_AC_Finished
+PBZ_AC_Normal:
+__ORIGINAL__
+PBZ_AC_Finished:

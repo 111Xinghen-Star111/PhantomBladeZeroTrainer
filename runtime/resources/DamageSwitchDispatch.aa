@@ -1,0 +1,37 @@
+  test dword [rbx+0x7C],0x100
+  je PBZ_DN_SwitchNormal
+  mov rax,PBZ_DN_SwitchRoot
+  mov rcx,[rax+8]
+  test rcx,rcx
+  je PBZ_UT_Reject
+  cmp rcx,[rbx+0x80]
+  jne PBZ_UT_Reject
+  lea rdx,[rcx+0x50]
+  cmp rdx,[rax+0x10]
+  jne PBZ_UT_Reject
+  mov rax,PBZ_DN_SwitchVtable
+  cmp [rcx],rax
+  jne PBZ_UT_Reject
+  mov rax,PBZ_DN_SwitchSetter
+  mov rdx,[rcx]
+  cmp [rdx+0xB0],rax
+  jne PBZ_UT_Reject
+  mov edx,[rcx+0x18]
+  test edx,0x00FF0000
+  jne PBZ_UT_Reject
+  and edx,0xFF000000
+  mov r8,[rbx+0x90]
+  sub r8,0x30
+  cmp r8,1
+  ja PBZ_UT_Reject
+  xor r8b,1
+  cmp [rcx+0x50],r8b
+  jne PBZ_UT_Reject
+  mov [rbx+0xA0],rdx
+  lea rdx,[rbx+0x90]
+  lea r8,[rbx+0xA0]
+  call rax
+  jmp PBZ_DN_SwitchFinished
+PBZ_DN_SwitchNormal:
+__ORIGINAL__
+PBZ_DN_SwitchFinished:

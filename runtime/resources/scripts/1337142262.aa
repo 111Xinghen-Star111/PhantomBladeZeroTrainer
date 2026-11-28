@@ -1,0 +1,11 @@
+[ENABLE]
+{$lua}
+if syntaxcheck then return end
+EnableExecutionThreshold()
+{$asm}
+[DISABLE]
+{$lua}
+if syntaxcheck then return end
+local s=assert(PBZ_ExecutionThreshold,'处决阈值恢复管理器缺失')
+s.stop()
+{$asm}

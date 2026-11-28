@@ -1,0 +1,86 @@
+[ENABLE]
+// Send | https://fearlessrevolution.com Exlusive
+aobscanmodule(GWorld_Load,PBZ.exe,48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? 80 3D ?? ?? ?? ?? 02 72 ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 33 C0 48 83 C4 20 5B C3)
+assert(GWorld_Load,48 8B 05)
+aobscanmodule(TakeDamage_Hook,PBZ.exe,40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 10 FD FF FF 48 81 EC F0 03 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 C0 02 00 00 48 8B 85 50 03 00 00 4C 8B E9 48 8B BD 58 03 00 00 4D 8B E0)
+assert(TakeDamage_Hook,40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 10 FD FF FF)
+
+alloc(newmem,$1000)
+alloc(originalbytes,$20)
+label(originalcode)
+label(skipDamage)
+label(PBZ_NH_Calls)
+label(PBZ_NH_Blocked)
+registersymbol(TakeDamage_Hook)
+registersymbol(originalbytes)
+registersymbol(PBZ_NH_Calls)
+registersymbol(PBZ_NH_Blocked)
+
+originalbytes:
+  readmem(TakeDamage_Hook,$14)
+// Send | https://fearlessrevolution.com Exlusive
+newmem:
+  inc qword ptr [PBZ_NH_Calls]
+  push r11
+  mov rax,GWorld_Load
+  movsxd r11,dword ptr [rax+3]
+  lea rax,[rax+r11+7]
+  mov rax,[rax]
+  pop r11
+  test rax,rax
+  je originalcode
+  mov rax,[rax+228]
+  test rax,rax
+  je originalcode
+  cmp dword ptr [rax+40],1
+  jl originalcode
+  mov rax,[rax+38]
+  test rax,rax
+  je originalcode
+  mov rax,[rax]
+  test rax,rax
+  je originalcode
+  mov rax,[rax+30]
+  test rax,rax
+  je originalcode
+  mov rax,[rax+2F0]
+  test rax,rax
+  je originalcode
+  mov rax,[rax+F08]
+  test rax,rax
+  je originalcode
+  cmp rcx,rax
+  je skipDamage
+// Send | https://fearlessrevolution.com Exlusive
+originalcode:
+  readmem(TakeDamage_Hook,$14)
+  db FF 25 00 00 00 00
+  dq TakeDamage_Hook+14
+
+skipDamage:
+  inc qword ptr [PBZ_NH_Blocked]
+  xor eax,eax
+  xorps xmm0,xmm0
+  ret
+
+align 8
+PBZ_NH_Calls:
+  dq 0
+PBZ_NH_Blocked:
+  dq 0
+// Send | https://fearlessrevolution.com Exlusive
+TakeDamage_Hook:
+  db FF 25 00 00 00 00
+  dq newmem
+  db 90 90 90 90 90 90
+
+[DISABLE]
+TakeDamage_Hook:
+  readmem(originalbytes,$14)
+unregistersymbol(TakeDamage_Hook)
+unregistersymbol(originalbytes)
+unregistersymbol(PBZ_NH_Calls)
+unregistersymbol(PBZ_NH_Blocked)
+dealloc(newmem)
+dealloc(originalbytes)
+// Send | https://fearlessrevolution.com Exlusive

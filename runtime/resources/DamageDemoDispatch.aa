@@ -1,0 +1,23 @@
+  test dword [rbx+0x7C],0x8
+  je PBZ_DN_DemoNormalEvent
+  mov rcx,[rbx+0x20]
+  mov rax,[rbx+0x10]
+  cmp [rcx+0x20],rax
+  jne PBZ_UT_Reject
+  mov rdx,[rbx+0x60]
+  cmp rdx,[rdi+PAWN_OFFSET]
+  jne PBZ_UT_Reject
+  lea r8,[rbx+0x80]
+  movss xmm3,[rbx+0x98]
+  mov al,[rbx+0xA0]
+  mov [rsp+0x20],al
+  mov rax,PBZ_DN_DemoRender
+  call rax
+  jmp PBZ_DN_DemoFinished
+PBZ_DN_DemoNormalEvent:
+  mov rcx,[rbx+0x20]
+  mov rdx,[rbx+0x40]
+  lea r8,[rbx+0x80]
+  mov rax,[rcx]
+  call qword [rax+0x260]
+PBZ_DN_DemoFinished:

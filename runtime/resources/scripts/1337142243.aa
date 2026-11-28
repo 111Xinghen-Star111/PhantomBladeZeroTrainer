@@ -1,0 +1,137 @@
+[ENABLE]
+aobscanmodule(PBZ_SC_GWorldLoad,PBZ.exe,48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? 80 3D ?? ?? ?? ?? 02 72 ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 33 C0 48 83 C4 20 5B C3)
+aobscanmodule(PBZ_SC_BaseWrite,PBZ.exe,F3 0F 11 49 08 C3 CC CC CC CC CC CC CC CC CC CC 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 48 8B F1 48 8B FA 48 8B CA E8 ?? ?? ?? ?? 48 81 C6 ?? ?? ?? ??)
+aobscanmodule(PBZ_SC_CurrentWrite,PBZ.exe,F3 0F 11 49 0C C3 CC CC CC CC CC CC CC CC CC CC 40 56 48 83 EC 30 83 79 08 01 48 8B F1 7D ?? 80 3D ?? ?? ?? ?? 02 0F 82 ?? ?? ?? ?? 48 8D 15)
+assert(PBZ_SC_GWorldLoad,48 8B 05)
+assert(PBZ_SC_BaseWrite,F3 0F 11 49 08 C3 CC CC CC CC CC CC CC CC)
+assert(PBZ_SC_CurrentWrite,F3 0F 11 49 0C C3 CC CC CC CC CC CC CC CC)
+alloc(PBZ_SC_Code,$1000)
+alloc(PBZ_SC_Original,$20)
+label(PBZ_SC_BasePass)
+label(PBZ_SC_BaseSkip)
+label(PBZ_SC_CurrentCode)
+label(PBZ_SC_CurrentPass)
+label(PBZ_SC_CurrentSkip)
+registersymbol(PBZ_SC_BaseWrite)
+registersymbol(PBZ_SC_CurrentWrite)
+registersymbol(PBZ_SC_Original)
+// Send | https://fearlessrevolution.com Exlusive
+PBZ_SC_Original:
+  readmem(PBZ_SC_BaseWrite,$0E)
+PBZ_SC_Original+10:
+  readmem(PBZ_SC_CurrentWrite,$0E)
+
+PBZ_SC_Code:
+  pushfq
+  push rax
+  push r11
+  mov rax,PBZ_SC_GWorldLoad
+  movsxd r11,dword ptr [rax+3]
+  lea rax,[rax+r11+7]
+  mov rax,[rax]
+  pop r11 // Send | https://fearlessrevolution.com Exlusive
+  test rax,rax
+  je PBZ_SC_BasePass
+  mov rax,[rax+228]
+  test rax,rax
+  je PBZ_SC_BasePass
+  cmp dword ptr [rax+40],1
+  jl PBZ_SC_BasePass
+  mov rax,[rax+38]
+  test rax,rax
+  je PBZ_SC_BasePass
+  mov rax,[rax] // Send | https://fearlessrevolution.com Exlusive
+  test rax,rax
+  je PBZ_SC_BasePass
+  mov rax,[rax+30]
+  test rax,rax
+  je PBZ_SC_BasePass
+  mov rax,[rax+2F0]
+  test rax,rax
+  je PBZ_SC_BasePass
+  mov rax,[rax+758]
+  test rax,rax
+  je PBZ_SC_BasePass
+  lea rax,[rax+638]
+  cmp rcx,rax
+  jne PBZ_SC_BasePass
+  ucomiss xmm1,[rcx+08]
+  jp PBZ_SC_BasePass
+  jb PBZ_SC_BaseSkip
+
+PBZ_SC_BasePass:
+  pop rax
+  popfq // Send | https://fearlessrevolution.com Exlusive
+  readmem(PBZ_SC_BaseWrite,6)
+
+PBZ_SC_BaseSkip:
+  pop rax
+  popfq
+  ret
+
+PBZ_SC_CurrentCode:
+  pushfq
+  push rax
+  push r11
+  mov rax,PBZ_SC_GWorldLoad
+  movsxd r11,dword ptr [rax+3]
+  lea rax,[rax+r11+7]
+  mov rax,[rax]
+  pop r11
+  test rax,rax
+  je PBZ_SC_CurrentPass
+  mov rax,[rax+228]
+  test rax,rax
+  je PBZ_SC_CurrentPass
+  cmp dword ptr [rax+40],1
+  jl PBZ_SC_CurrentPass
+  mov rax,[rax+38]
+  test rax,rax
+  je PBZ_SC_CurrentPass
+  mov rax,[rax]
+  test rax,rax
+  je PBZ_SC_CurrentPass
+  mov rax,[rax+30]
+  test rax,rax
+  je PBZ_SC_CurrentPass
+  mov rax,[rax+2F0]
+  test rax,rax
+  je PBZ_SC_CurrentPass
+  mov rax,[rax+758]
+  test rax,rax
+  je PBZ_SC_CurrentPass
+  lea rax,[rax+638]
+  cmp rcx,rax // Send | https://fearlessrevolution.com Exlusive
+  jne PBZ_SC_CurrentPass
+  ucomiss xmm1,[rcx+0C]
+  jp PBZ_SC_CurrentPass
+  jb PBZ_SC_CurrentSkip
+
+PBZ_SC_CurrentPass:
+  pop rax
+  popfq
+  readmem(PBZ_SC_CurrentWrite,6)
+
+PBZ_SC_CurrentSkip:
+  pop rax
+  popfq
+  ret
+
+PBZ_SC_BaseWrite:
+  db FF 25 00 00 00 00
+  dq PBZ_SC_Code
+PBZ_SC_CurrentWrite:
+  db FF 25 00 00 00 00
+  dq PBZ_SC_CurrentCode
+// Send | https://fearlessrevolution.com Exlusive
+[DISABLE]
+PBZ_SC_BaseWrite:
+  readmem(PBZ_SC_Original,$0E)
+PBZ_SC_CurrentWrite:
+  readmem(PBZ_SC_Original+10,$0E)
+unregistersymbol(PBZ_SC_BaseWrite)
+unregistersymbol(PBZ_SC_CurrentWrite)
+unregistersymbol(PBZ_SC_Original)
+dealloc(PBZ_SC_Code)
+dealloc(PBZ_SC_Original)
+

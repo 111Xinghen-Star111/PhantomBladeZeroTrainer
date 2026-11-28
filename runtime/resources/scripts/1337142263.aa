@@ -1,0 +1,12 @@
+[ENABLE]
+{$lua}
+if syntaxcheck then return end
+return EnableNativeDamageNumbers()
+{$asm}
+[DISABLE]
+{$lua}
+if syntaxcheck then return end
+local s=rawget(_G,'PBZ_DamageNumbers')
+if s then return s.stop()end
+local d=rawget(_G,'PBZ_UtilityDispatch');if d then return d.release('damage_numbers')end
+{$asm}

@@ -1,0 +1,7 @@
+build/
+dist*/
+runtime/logs/
+runtime/temp/
+runtime/preview.png
+*.pdb
+*.log
